@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MedContext Prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm, clinical, product-like; a shipped chat app, not a poster
+   IDEA: an AI chat answer that behaves like a pharmacist's annotated label
+   PICTURE: the working chat itself, opening mid-use with a suggested question
+   COLOUR and TYPE: white and cool grey, teal accent; green = authoritative, orange = non-authoritative, red = warning; greige for the user's own messages; Inter
+   LAYOUT: top bar, one centered chat column, input pinned at the bottom */
+:root{color-scheme:light dark;
+--bg:light-dark(#f4f6f7,#0f1517);--panel:light-dark(#ffffff,#172024);--panel2:light-dark(#f4f7f8,#1d282d);
+--ink:light-dark(#14211f,#e3ecea);--mute:light-dark(#5b6b69,#9db0ad);--line:light-dark(#dbe3e5,#2a383d);
+--accent:light-dark(#0f766e,#4fd1c5);--accentbg:light-dark(#e3f4f1,#123532);
+--warn:light-dark(#9a4b00,#f5b25a);--warnbg:light-dark(#fff4e3,#33240f);
+--risk:light-dark(#a3231b,#ff8a80);--riskbg:light-dark(#fdecea,#3a1714);
+--good:light-dark(#1d6b38,#7ad99a);--goodbg:light-dark(#e6f4ea,#13301d);
+--term:light-dark(#5b3cc4,#b9a6ff);--greige:light-dark(#efefef,#33373a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+svg{stroke-linecap:round;stroke-linejoin:round}
+.ev .qi{flex:none}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15.5px/1.55 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;flex-direction:column;overflow-x:clip}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.top{display:flex;align-items:center;gap:10px;padding:12px max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.logo{width:28px;height:28px;border-radius:8px;background:var(--accent);color:#fff;display:grid;place-items:center;font-weight:700}
+.top b{font-size:16px}
+.tag{margin-left:auto;font-size:12px;color:var(--mute);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+main{flex:1;overflow-y:auto}
+.thread{width:min(800px,calc(100% - 32px));margin:0 auto;padding:28px 0 24px;display:flex;flex-direction:column;gap:18px}
+.welcome{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:22px;display:flex;flex-direction:column;gap:10px}
+.welcome h1{font-size:24px;line-height:1.2;margin:0;text-wrap:balance}
+.welcome p{margin:0;color:var(--mute)}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:7px 14px;cursor:pointer;min-height:38px;font-size:14px}
+.chip:hover{border-color:var(--accent)}
+.chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.chip:disabled{cursor:default;opacity:.75}
+.chip.on:disabled{opacity:1}
+.q{align-self:flex-end;background:var(--greige);padding:10px 16px;border-radius:18px 18px 4px 18px;max-width:80%}
+.ai{display:flex;gap:12px;align-items:flex-start}
+.ai>.logo{flex:none;margin-top:2px}
+.body{flex:1;display:flex;flex-direction:column;gap:14px}
+.body p{margin:0}
+.thinking{display:flex;gap:5px;padding:10px 0}
+.thinking i{width:8px;height:8px;border-radius:50%;background:var(--mute);animation:b 1s infinite}
+.thinking i:nth-child(2){animation-delay:.15s}.thinking i:nth-child(3){animation-delay:.3s}
+@keyframes b{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
+@media(prefers-reduced-motion:reduce){.thinking i{animation:none}}
+.warnbox{background:var(--riskbg);border:1.5px solid color-mix(in srgb,var(--risk) 45%,transparent);border-radius:12px;padding:12px 14px;display:flex;gap:10px}
+.warnbox svg{flex:none;width:22px;height:22px;color:var(--risk);margin-top:2px}
+.warnbox .wcare{display:block;margin-top:6px;font-weight:600;color:var(--risk)}
+.warnbox strong{color:var(--risk);display:block;font-size:13px;letter-spacing:.01em}
+.meds{display:flex;gap:10px;flex-wrap:wrap}
+.med{display:flex;align-items:center;gap:10px;border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:8px 12px;font-size:14px}
+.med svg{width:40px;height:40px;flex:none}
+.med small{display:block;color:var(--mute);font-size:12px}
+.term{border:0;background:none;padding:0;color:var(--term);font-weight:600;border-bottom:1.5px dashed var(--term);cursor:help;position:relative}
+.tip{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(100% + 8px);width:260px;background:var(--ink);color:var(--panel);font-weight:400;font-size:13px;line-height:1.45;text-align:left;padding:9px 11px;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.2);opacity:0;pointer-events:none;transition:opacity .12s;z-index:4}
+.term:hover .tip,.term:focus .tip{opacity:1}
+.cite{font-size:11.5px;font-weight:600;color:var(--good);background:var(--goodbg);border-radius:5px;padding:1px 6px;white-space:nowrap}
+.askph{display:flex;flex-direction:column;gap:8px}
+.askph h3{margin:4px 0 0;font-size:16px}
+.askph p{margin:0}
+.askph ul,.askph ol{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:4px}
+.askph .qfor{font-weight:600;margin-top:4px}
+.levels{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.levels h3,.srcs h3{margin:0;font-size:14px}
+.lv{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.l{border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13px;display:flex;gap:8px;align-items:center;color:var(--mute)}
+.l svg{width:18px;height:18px;flex:none}
+.l.now{border-width:2px;border-color:var(--warn);background:var(--warnbg);color:var(--ink);font-weight:600}
+.l.now.high{border-color:var(--risk);background:var(--riskbg)}
+.levels ul{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:3px}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+.btn{border:1px solid var(--accent);background:var(--accent);color:#fff;border-radius:10px;padding:8px 14px;cursor:pointer;font-weight:600;font-size:14px;min-height:40px}
+.btn.ghost{background:var(--panel);color:var(--accent)}
+.tailor{border:1px dashed var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;background:var(--panel2)}
+.tailor small{color:var(--mute)}
+.tailor.bubble{border:1px solid var(--line);border-radius:18px 18px 18px 4px;align-self:flex-start;max-width:min(560px,100%)}
+.body>.warnbox+p,.body>.srcs,.body>.askph,.body>.qcard{margin-top:16px}
+.srcs{display:flex;flex-direction:column;gap:10px}
+.tierhead{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;font-weight:600}
+.tierhead .badge{font-size:12px}
+.badge{font-size:11.5px;font-weight:600;border-radius:999px;padding:2px 9px;white-space:nowrap;display:inline-flex;align-items:center;gap:4px}
+.b-auth{background:var(--goodbg);color:var(--good)}
+.b-non{background:var(--warnbg);color:var(--warn)}
+.card{border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.card.non{background:var(--warnbg);border-color:color-mix(in srgb,var(--warn) 45%,transparent)}
+.chead{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center}
+.chead a{font-size:12px;color:var(--mute);overflow-wrap:anywhere}
+.card ul{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:3px}
+.flag{font-size:12.5px;font-weight:600;color:var(--warn);display:flex;gap:6px;align-items:center}
+.ev{border:0;background:none;padding:2px 0;cursor:pointer;display:inline-flex;gap:8px;align-items:center;font-size:12.5px;color:var(--mute);align-self:flex-start}
+.ev .qi{width:16px;height:16px;color:var(--accent)}
+.ev:hover .qi{color:var(--ink)}
+.meter{display:inline-flex;gap:2px}.meter i{width:14px;height:7px;border-radius:2px;background:var(--line)}
+.meter.s i{background:var(--good)}.meter.m i:nth-child(-n+2){background:var(--good)}.meter.w i:first-child{background:var(--warn)}
+.sci{display:flex;flex-direction:column;gap:8px;font-size:14.5px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.sci .med{padding:6px 10px}.sci .med svg{width:30px;height:30px}
+.cfoot{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.card{padding:10px 14px;gap:6px}
+.cfoot .why{flex-basis:100%;order:3}
+.cfoot .flagr{flex-basis:100%;justify-content:flex-end;order:2;margin-top:-4px}
+.why{font-size:13px;background:var(--panel2);border-radius:8px;padding:8px 10px;color:var(--ink)}
+.why em{color:var(--mute);font-style:normal;display:block;margin-top:4px;font-size:12px}
+.switch{margin-left:auto;display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:500;cursor:pointer}
+.switch input{appearance:none;width:38px;height:22px;border-radius:999px;background:var(--line);position:relative;cursor:pointer;transition:background .15s;margin:0}
+.switch input::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .15s}
+.switch input:checked{background:var(--warn)}
+.switch input:checked::after{left:19px}
+.hidden-note{font-size:13px;color:var(--mute);border:1px dashed var(--line);border-radius:10px;padding:8px 12px}
+details.exp summary{cursor:pointer;font-weight:600;font-size:13.5px;color:var(--warn)}
+details.exp[open] summary{margin-bottom:6px}
+details.more summary{cursor:pointer;font-weight:600;font-size:14px;color:var(--ink)}
+details.more[open] summary{margin-bottom:6px}
+.qcard{border:1px solid var(--line);border-radius:16px;background:var(--panel);overflow:hidden}
+.qhead{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;background:var(--panel2);padding:14px 16px}
+.qhead h3{margin:0;font-size:16px;line-height:1.4;font-weight:600}
+.qhead small{display:block;color:var(--mute);font-weight:400;font-size:12.5px;margin-top:3px}
+.qnav{display:flex;align-items:center;gap:4px;color:var(--mute);font-size:13px;white-space:nowrap;flex:none}
+.qnav button{border:0;background:none;width:32px;height:32px;border-radius:8px;cursor:pointer;display:grid;place-items:center;color:var(--ink)}
+.qnav button:disabled{opacity:.3;cursor:default}
+.qnav button:not(:disabled):hover{background:var(--line)}
+.opt{display:flex;gap:12px;padding:13px 16px;border-top:1px solid var(--line);cursor:pointer;align-items:flex-start}
+.opt:first-child{border-top:0}
+.opt input[type=checkbox]{appearance:none;flex:none;width:20px;height:20px;border-radius:6px;border:1.5px solid var(--line);margin:2px 0 0;cursor:pointer;display:grid;place-items:center}
+.opt input[type=checkbox]:checked{background:var(--accent);border-color:var(--accent)}
+.opt input[type=checkbox]:checked::after{content:"";width:5px;height:10px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-1px,-1px)}
+.opt.yn{justify-content:space-between;align-items:center;cursor:default}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;flex:none}
+.seg button{border:0;background:var(--panel);padding:7px 16px;cursor:pointer;font-weight:500;min-height:38px}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button.on{background:var(--accent);color:#fff}
+.opt input[type=radio]{appearance:none;flex:none;width:20px;height:20px;border-radius:50%;border:1.5px solid var(--line);margin:2px 0 0;display:grid;place-items:center;cursor:pointer}
+.opt input[type=radio]:checked{border:6px solid var(--accent)}
+.opt b{font-weight:500;display:block}
+.opt span{color:var(--mute);font-size:13.5px}
+.opt input[type=text]{display:block;margin-top:6px;width:100%;font:inherit;font-size:15px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink)}
+.qfoot{display:flex;justify-content:flex-end;gap:8px;padding:10px 16px 14px;border-top:1px solid var(--line)}
+.qfoot button{border:0;border-radius:10px;padding:8px 16px;font-weight:600;cursor:pointer;min-height:40px}
+.qskip{background:var(--panel2);color:var(--ink)}
+.qnext{background:var(--ink);color:var(--panel)}
+.qnext:disabled{opacity:.35;cursor:default}
+.qdone{font-size:13px;color:var(--mute);padding:10px 14px}
+.opt.act,.otherbtn{width:100%;border:0;border-top:1px solid var(--line);background:var(--panel);text-align:left;justify-content:space-between;align-items:center;transition:background .12s,color .12s}
+.otherbtn{border-top:0;padding:0;display:flex;gap:12px}
+.opt.act:not(:disabled):hover,.opt.act:not(:disabled):focus-visible,.otherbtn:hover,.otherbtn:focus-visible{background:var(--accentbg);color:var(--accent);cursor:pointer}
+.opt.act:not(:disabled):hover span,.otherbtn:hover span{color:var(--accent)}
+.opt.act:disabled{cursor:default;opacity:.7}
+.chev{width:18px;height:18px;flex:none;color:var(--mute)}
+.act:hover .chev,.otherbtn:hover .chev{color:var(--accent)}
+.tick{color:var(--good);font-weight:700}
+.otherrow{display:block;padding:0}
+.otherrow .otherbtn{padding:13px 16px}
+.otherbox{display:flex;gap:8px;align-items:center;padding:10px 16px}
+.otherbox input{flex:1;font:inherit;font-size:15px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink)}
+.osend{border:1px solid var(--line);background:var(--panel);border-radius:10px;width:40px;height:40px;display:grid;place-items:center;cursor:pointer}
+.osend:hover{background:var(--accentbg)}.osend:hover .chev{color:var(--accent)}
+.seg button:not(:disabled):hover{background:var(--accentbg);color:var(--accent);cursor:pointer}
+.seg button:disabled{cursor:default}
+.seg button.on:disabled{background:var(--accent);color:#fff}
+.seg button:disabled:not(.on){opacity:.45}
+.composer{position:sticky;bottom:0;background:linear-gradient(transparent,var(--bg) 30%);padding:18px 0 max(14px,env(safe-area-inset-bottom,0px))}
+.form{width:min(800px,calc(100% - 32px));margin:0 auto;display:flex;gap:8px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:6px 6px 6px 18px;box-shadow:0 4px 16px rgba(0,0,0,.05)}
+.form input{flex:1;border:0;background:none;font:inherit;font-size:16px;color:var(--ink);padding:8px 0}
+.form input:focus{outline:none}
+.send{border:1px solid var(--line);background:var(--greige);border-radius:999px;padding:8px 18px;font-weight:600;cursor:pointer;min-height:40px}
+.fine{width:min(800px,calc(100% - 32px));margin:6px auto 0;font-size:12px;color:var(--mute);text-align:center}
+.modal{position:fixed;inset:0;background:rgba(10,20,20,.45);display:grid;place-items:center;padding:16px;z-index:20}
+.sheet{background:var(--panel);border-radius:16px;max-width:560px;width:100%;padding:20px;display:flex;flex-direction:column;gap:12px;box-shadow:0 20px 50px rgba(0,0,0,.3)}
+.sheet h2{margin:0;font-size:18px}
+.sheet pre{margin:0;white-space:pre-wrap;font:13.5px/1.5 Inter,system-ui,sans-serif;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px;max-height:50vh;overflow:auto}
+.wiz{position:fixed;right:16px;bottom:96px;background:var(--ink);color:var(--panel);border-radius:12px;padding:12px;font-size:13px;display:flex;flex-direction:column;gap:6px;z-index:15;width:240px;box-shadow:0 10px 30px rgba(0,0,0,.3)}
+.wiz b{font-size:12px;opacity:.7}
+.wiz button{background:transparent;border:1px solid color-mix(in srgb,var(--panel) 30%,transparent);color:var(--panel);border-radius:8px;padding:6px 8px;text-align:left;cursor:pointer}
+@media(max-width:600px){.lv{grid-template-columns:minmax(0,1fr)}.tip{width:220px;left:0;transform:none}.q{max-width:92%}}
+a.cite{text-decoration:none;cursor:pointer}a.cite:hover{text-decoration:underline}
+</style>
+</head>
+<body>
+<header class="top"><div class="logo" aria-hidden="true">M</div><b>MedContext</b><span class="tag">Prototype · scripted answers</span></header>
+
+<main id="scroller">
+  <div class="thread" id="thread">
+    <section class="welcome" id="welcome">
+      <h1>Ask about a medication</h1>
+      <p>Answers show where every claim comes from, flag what to watch for, and tell you what to do next.</p>
+      <div class="chips">
+        <button class="chip" type="button" data-ask="Can I take ibuprofen while I’m on lisinopril?">Can I take ibuprofen while I’m on lisinopril?</button>
+      </div>
+    </section>
+  </div>
+</main>
+
+<div class="composer">
+  <form class="form" id="form" autocomplete="off">
+    <input id="input" type="text" placeholder="Ask about a medication…" aria-label="Message">
+    <button class="send" type="submit">Submit</button>
+  </form>
+  <p class="fine">Prototype for a Georgia Tech CS 6750 study. Answers are pre-written; not medical advice.</p>
+</div>
+
+<div class="wiz" id="wiz" hidden>
+  <b>Wizard controls (press W to hide)</b>
+  <button type="button" data-wiz="main">1 · Main answer</button>
+  <button type="button" data-wiz="instead">2 · “What can I take instead?”</button>
+  <button type="button" data-wiz="signs">3 · “Signs of kidney problems?”</button>
+  <button type="button" data-wiz="reset">R · Reset chat</button>
+</div>
+
+<div class="modal" id="modal" hidden role="dialog" aria-modal="true" aria-labelledby="mtitle">
+  <div class="sheet">
+    <h2 id="mtitle">Summary for your pharmacist</h2>
+    <pre id="summary"></pre>
+    <div class="actions"><button class="btn" type="button" id="copy">Copy summary</button><button class="btn ghost" type="button" id="close">Close</button></div>
+    <small id="copied" style="color:var(--mute)" aria-live="polite"></small>
+  </div>
+</div>
+
+<script>
+{
+const thread=document.getElementById('thread'), scroller=document.getElementById('scroller');
+const input=document.getElementById('input'), form=document.getElementById('form');
+const MAIN_Q='Can I take ibuprofen while I’m on lisinopril?';
+let tailored=null;
+
+const ico={
+ warn:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3 2 21h20L12 3z"/><path d="M12 10v5M12 18h.01"/></svg>',
+ ok:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>',
+ talk:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5h16v11H9l-5 4z"/></svg>',
+ care:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8M8 12h8"/></svg>',
+ shield:'<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/></svg>',
+ people:'<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-3 3-5 6-5s6 2 6 5M15 15c3 0 6 1.5 6 4"/></svg>'
+};
+const pill=(fill,txt)=>`<svg viewBox="0 0 40 40" aria-hidden="true"><ellipse cx="20" cy="22" rx="16" ry="14" fill="rgba(0,0,0,.08)"/><circle cx="20" cy="19" r="15" fill="${fill}" stroke="rgba(0,0,0,.18)"/><path d="M8 19h24" stroke="rgba(0,0,0,.15)"/><text x="20" y="16" text-anchor="middle" font-size="7" font-family="Inter,sans-serif" font-weight="700" fill="rgba(0,0,0,.55)">${txt}</text></svg>`;
+const term=(word,def)=>`<button class="term" type="button">${word}<span class="tip" role="tooltip">${def}</span></button>`;
+const T={
+ nsaid:term('NSAID','<b>NSAID</b>: non-steroidal anti-inflammatory drug, a type of pain reliever such as ibuprofen or naproxen.'),
+ ace:term('ACE inhibitor','<b>ACE inhibitor</b>: a blood pressure medicine that relaxes blood vessels. Lisinopril is one.'),
+ dehy:term('dehydrated','<b>Dehydrated</b>: your body has lost more fluid than it has taken in, for example from illness, heat or not drinking enough.'),
+ diur:term('diuretic','<b>Diuretic</b>: a “water pill” that helps your body get rid of extra fluid, often used for blood pressure.')
+};
+
+function levels(state){
+  return `<section class="askph" id="levels"><p><b>Consult a doctor or pharmacist</b> before mixing medicines, including ibuprofen and lisinopril, and ask the following:</p>
+  <ol>
+   <li>Is occasional ibuprofen safe with my lisinopril dose?</li>
+   <li>Would acetaminophen be a better choice for me?</li>
+   <li>What warning signs should I watch for?</li>
+  </ol></section>`;
+}
+
+function mainAnswer(){
+  return `
+  <div class="warnbox" role="note">${ico.warn}<div><strong>WARNING · Possible interaction</strong>Ibuprofen can make lisinopril work less well, and taking them together can affect your kidneys. Check with a pharmacist before combining them.<span class="wcare">If you are experiencing swelling in your legs, ankles or feet, urinating less than usual, or feeling faint, very dizzy or unusually tired, seek immediate medical care.</span></div></div>
+  <p><b>Not without checking first.</b> Ibuprofen is an ${T.nsaid} and can interact with lisinopril, an ${T.ace}: together they can make lisinopril less effective and affect your kidneys, especially if you are older or ${T.dehy}. <a class="cite" href="https://www.accessdata.fda.gov/drugsatfda_docs/label/2014/019777s064lbl.pdf" target="_blank" rel="noopener">FDA label</a> If a pharmacist says it’s OK, use the smallest effective dose for the shortest time and drink plenty of fluids. <a class="cite" href="https://www.advil.com/content/dam/cf-consumer-healthcare/bp-advil-v2/es_US/pdf/regulatory/us_en_advil_advil-tablets-easy-open_v211011.pdf" target="_blank" rel="noopener">Drug Facts label</a></p>
+  <details class="more"><summary>More detail: how the interaction works</summary>
+   <div class="sci">
+    <div class="meds"><div class="med">${pill('#f1c27d','IBU')}<div>Ibuprofen<small>NSAID pain reliever</small></div></div><div class="med">${pill('#f6c6d0','10')}<div>Lisinopril<small>ACE inhibitor</small></div></div></div>
+    <p><b>Ibuprofen</b> blocks cyclooxygenase (COX) enzymes, which lowers the body’s production of prostaglandins. Prostaglandins help widen blood vessels, including the small vessels that carry blood into the kidneys.</p>
+    <p><b>Lisinopril</b> blocks angiotensin-converting enzyme (ACE), which lowers angiotensin II. This relaxes blood vessels and lowers blood pressure, but it also reduces one of the ways the kidneys keep up their filtering pressure.</p>
+    <p><b>Together</b>, ibuprofen can blunt lisinopril’s blood-pressure-lowering effect, and the two can reduce blood flow through the kidneys at the same time. That can lead to kidney injury, especially with dehydration or a ${T.diur} (a combination sometimes called the “triple whammy”). Both medicines can also raise potassium levels in the blood. <a class="cite" href="https://www.accessdata.fda.gov/drugsatfda_docs/label/2014/019777s064lbl.pdf" target="_blank" rel="noopener">FDA label</a></p>
+   </div>
+  </details>
+  ${levels(null)}
+  <section class="srcs" aria-label="Authoritative sources">
+   <div class="tierhead"><span class="badge b-auth">${ico.shield} Authoritative</span>Trusted sources</div>
+   <div class="card">
+    <div class="chead"><b>FDA drug label: lisinopril</b><span class="badge b-auth">Government</span></div>
+    <ul><li>NSAIDs can reduce lisinopril’s effect on blood pressure.</li><li>Together they can affect kidney function, especially if you are older or dehydrated.</li></ul>
+    <div class="cfoot"><a href="https://www.accessdata.fda.gov/drugsatfda_docs/label/2014/019777s064lbl.pdf" target="_blank" rel="noopener">accessdata.fda.gov</a>${ev('s','Strong','Official prescribing information approved by the FDA, written for clinicians and reviewed by regulators.','Mar 14, 2024')}</div>
+   </div>
+   <div class="card">
+    <div class="chead"><b>Advil (ibuprofen) Drug Facts label</b><span class="badge b-auth">Drug manufacturer</span></div>
+    <ul><li>Ask a doctor first if you have high blood pressure or take a diuretic.</li><li>Use the smallest effective dose for the shortest time.</li></ul>
+    <div class="cfoot"><a href="https://www.advil.com/content/dam/cf-consumer-healthcare/bp-advil-v2/es_US/pdf/regulatory/us_en_advil_advil-tablets-easy-open_v211011.pdf" target="_blank" rel="noopener">advil.com</a>${ev('s','Strong','The required over-the-counter label, with FDA-regulated wording printed on the package.','Aug 22, 2025')}</div>
+   </div>
+   <div class="card">
+    <div class="chead"><b>WebMD: Ibuprofen uses, side effects and warnings</b><span class="badge b-auth">Health website</span></div>
+    <ul><li>Serious side effects can include kidney problems and increased blood pressure.</li><li>Tell your provider right away if you notice a reduced need to pee, unusual tiredness or dizziness.</li></ul>
+    <div class="cfoot"><a href="https://www.webmd.com/drugs/2/drug-5166/ibuprofen-oral/details" target="_blank" rel="noopener">webmd.com</a>${ev('m','Moderate','A medically reviewed consumer health site. It summarizes the official labels in plain language but isn’t the label itself.','Jun 9, 2026')}</div>
+   </div>
+  </section>
+  <section class="srcs" aria-label="Non-authoritative sources">
+   <div class="tierhead"><span class="badge b-non">${ico.people} Non-authoritative</span>Forums and personal experiences
+    <label class="switch"><input type="checkbox" id="nontoggle" checked aria-describedby="nonhint"> Show</label></div>
+   <div id="nonwrap">
+    <div class="card">
+     <div class="chead"><b>Reddit r/Pharmacy: Taking ibuprofen and lisinopril</b><span class="badge b-non">Forum</span></div>
+     <ul><li>“Taking the two medicines 2 hours apart prevents the interaction.”</li></ul>
+     <div class="cfoot"><a href="https://www.reddit.com/r/pharmacy/" target="_blank" rel="noopener">reddit.com/r/pharmacy</a>${ev('w','Weak','A single forum post from an anonymous user. The FDA labels don’t say that spacing doses prevents the interaction.','Feb 3, 2025')}<span class="flag flagr">${ico.warn.replace('<svg','<svg width="15" height="15"')} Unsupported claim</span></div>
+     <details class="exp"><summary>Patient experiences (1)</summary><p>Some people on lisinopril say their doctor suggested acetaminophen instead. Personal experiences, not medical advice.</p></details>
+    </div>
+   </div>
+   <p class="hidden-note" id="nonhidden" hidden>Non-authoritative sources are hidden (1 forum post, 1 patient experience).</p>
+   <small id="nonhint" style="color:var(--mute)">Evidence ratings describe the type of source, not a guarantee of accuracy.</small>
+  </section>
+
+  <div class="qcard" data-qcard></div>`;
+}
+function ev(kind,label,why,date){
+  return `<button class="ev" type="button" aria-expanded="false" aria-label="Evidence: ${label}. Why this rating?" title="Why this rating?" data-ev>Evidence <span class="meter ${kind}"><i></i><i></i><i></i></span><span class="lbl">${label}</span><svg class="qi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.7M12 17h.01"/></svg></button><div class="why" hidden>${why}<em>Last published: ${date}</em></div>`;
+}
+const replies={
+ instead:()=>`<p>Many people on blood pressure medicines use <b>acetaminophen</b> (Tylenol) for occasional pain, because it doesn’t raise blood pressure or interact with lisinopril the way an ${T.nsaid} can. Your pharmacist can confirm it’s right for you and your dose.</p>`,
+ signs:()=>`<div class="warnbox" role="note">${ico.warn}<div><strong>WARNING · When to get care</strong>Contact your doctor right away if you notice swelling in your legs or ankles, urinating much less than usual, or feeling faint or unusually tired.</div></div><p>These can be signs that your kidneys are under strain. If you’ve taken ibuprofen with lisinopril and notice any of them, stop the ibuprofen and call your doctor. <a class="cite" href="https://www.accessdata.fda.gov/drugsatfda_docs/label/2014/019777s064lbl.pdf" target="_blank" rel="noopener">FDA label</a></p>`,
+ generic:()=>`<p>In this prototype I can answer questions about taking ibuprofen with lisinopril. Try one of the suggested questions.</p>`
+};
+const tailorReply={
+ yes:`<p><b>Thanks for telling me.</b> With kidney problems or a ${T.diur}, the risk is higher. Don’t take ibuprofen until you’ve talked with your doctor or pharmacist.</p>`,
+ no:`<p><b>Thanks.</b> With no kidney problems and no diuretic, your risk is lower. Occasional, short-term use may be OK, but your pharmacist should still confirm for your dose.</p>`,
+ unsure:`<p><b>That’s OK.</b> Your pharmacist can check your medication list and health history before you take ibuprofen.</p>`
+};
+
+function esc(x){return String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+const YN={kid:'Kidney problems',diu:'Diuretic'};
+const chev='<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
+function renderCard(card){
+  const st=card._st||(card._st={kid:null,diu:null,instead:false,signs:false,otherOpen:false,txt:''});
+  const yn=(k,label)=>`<div class="opt yn${st[k]?' done':''}"><b>${label}</b><div class="seg" role="group" aria-label="${label}">${['yes','no'].map(v=>`<button type="button" data-yn="${k}" data-v="${v}" aria-pressed="${st[k]===v}" class="${st[k]===v?'on':''}" ${st[k]?'disabled':''}>${v==='yes'?'Yes':'No'}</button>`).join('')}</div></div>`;
+  const act=(k,title,desc)=>`<button type="button" class="opt act${st[k]?' done':''}" data-follow="${k}" ${st[k]?'disabled':''}><div><b>${title}</b><span>${st[k]?'Asked':desc}</span></div>${st[k]?'<span class="tick">✓</span>':chev}</button>`;
+  card.innerHTML=`<div class="qhead"><h3>Follow up questions<small>Optional. Your answers only tailor this reply and aren’t saved.</small></h3></div>
+   <div>${yn('kid','Do you have kidney problems?')}${yn('diu','Do you take a diuretic (water pill)?')}
+   ${act('instead','What can I take instead?','Pain relievers less likely to interact with lisinopril.')}
+   ${act('signs','What are signs of kidney problems?','Symptoms that mean you should get care.')}
+   <div class="opt otherrow">${st.otherOpen?`<div class="otherbox"><input type="text" data-other placeholder="Type your question and press Enter" value="${esc(st.txt)}" aria-label="Other question"><button type="button" class="osend" data-othersend aria-label="Ask">${chev}</button></div>`:`<button type="button" class="act otherbtn" data-otheropen><b>Other</b>${chev}</button>`}</div></div>`;
+}
+function answerYN(card,k,v){
+  const st=card._st;st[k]=v;renderCard(card);
+  addUser(`${YN[k]}: ${v==='yes'?'Yes':'No'}`);
+  let html,lvl=null;
+  if(v==='yes'){html=tailorReply.yes;lvl='yes'}
+  else if(st.kid==='no'&&st.diu==='no'){html=tailorReply.no;lvl='no'}
+  else if(k==='kid'){html=`<p><b>Thanks.</b> No kidney problems lowers the risk. Let me know whether you take a ${T.diur}, since that changes the advice.</p>`}
+  else{html=`<p><b>Thanks.</b> Not taking a diuretic lowers the risk. Let me know whether you have kidney problems, since that changes the advice.</p>`}
+  if(st.kid==='yes'||st.diu==='yes')lvl='yes';
+  tailored=lvl;
+  const lv=document.querySelectorAll('#levels');if(lv.length)lv[lv.length-1].outerHTML=levels(lvl);
+  addAI(html,900);
+}
+function askFollow(card,k){
+  const st=card._st;st[k]=true;renderCard(card);
+  if(k==='instead'){addUser('What can I take instead?');addAI(replies.instead())}
+  else{addUser('What are signs of kidney problems?');addAI(replies.signs())}
+}
+function askOther(card){
+  const st=card._st,t=st.txt.trim();if(!t)return;
+  st.txt='';st.otherOpen=false;renderCard(card);
+  addUser(t);addAI(route(t));
+}
+function initCards(root){root.querySelectorAll('[data-qcard]').forEach(c=>{if(!c._st)renderCard(c)})}
+function scrollDown(el){requestAnimationFrame(()=>el.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'}))}
+function addUser(text){const d=document.createElement('div');d.className='q';d.textContent=text;thread.appendChild(d);return d}
+function addAI(html,delay=1100){
+  const wrap=document.createElement('div');wrap.className='ai';
+  wrap.innerHTML='<div class="logo" aria-hidden="true">M</div><div class="body"><div class="thinking" aria-label="Thinking"><i></i><i></i><i></i></div></div>';
+  thread.appendChild(wrap);scrollDown(wrap);
+  setTimeout(()=>{wrap.querySelector('.body').innerHTML=html;initCards(wrap);scrollDown(wrap)},delay);
+}
+function route(text){
+  const t=text.toLowerCase();
+  if(t.includes('instead')||t.includes('alternative')) return replies.instead();
+  if(t.includes('sign')||(t.includes('kidney')&&!t.includes('ibuprofen'))) return replies.signs();
+  if(t.includes('ibuprofen')||t.includes('lisinopril')||t.includes('advil')) return mainAnswer();
+  return replies.generic();
+}
+function ask(text){
+  if(!text.trim())return;
+  document.getElementById('welcome')?.remove();
+  addUser(text);addAI(route(text));input.value='';
+}
+form.addEventListener('submit',e=>{e.preventDefault();ask(input.value)});
+
+thread.addEventListener('click',e=>{
+  const a=e.target.closest('[data-ask]');if(a){ask(a.dataset.ask);return}
+  const card=e.target.closest('[data-qcard]');
+  if(card&&card._st){
+    const y=e.target.closest('[data-yn]');if(y&&!y.disabled){answerYN(card,y.dataset.yn,y.dataset.v);return}
+    const f=e.target.closest('[data-follow]');if(f&&!f.disabled){askFollow(card,f.dataset.follow);return}
+    if(e.target.closest('[data-otheropen]')){card._st.otherOpen=true;renderCard(card);card.querySelector('[data-other]')?.focus();return}
+    if(e.target.closest('[data-othersend]')){askOther(card);return}
+  }
+  const t=e.target.closest('[data-t]');
+  if(t){const box=t.closest('.tailor');box.querySelectorAll('.chip').forEach(c=>{c.disabled=true;c.classList.toggle('on',c===t)});
+    tailored=t.dataset.t;
+    const lv=box.parentElement.querySelector('#levels');if(lv)lv.outerHTML=levels(tailored);
+    addUser(t.textContent);addAI(tailorReply[tailored],900);return}
+  const v=e.target.closest('[data-ev]');
+  if(v){const w=v.nextElementSibling;const open=w.hidden;w.hidden=!open;v.setAttribute('aria-expanded',open);return}
+  if(e.target.closest('[data-share]')){openShare();return}
+});
+thread.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('[data-other]')){e.preventDefault();const c=e.target.closest('[data-qcard]');if(c)askOther(c)}});
+thread.addEventListener('input',e=>{const card=e.target.closest('[data-qcard]');if(card&&card._st&&e.target.matches('[data-other]'))card._st.txt=e.target.value});
+thread.addEventListener('change',e=>{
+  if(e.target.id==='nontoggle'){const on=e.target.checked;const sec=e.target.closest('.srcs');sec.querySelector('#nonwrap').hidden=!on;sec.querySelector('#nonhidden').hidden=on}
+
+});
+
+const modal=document.getElementById('modal'),copied=document.getElementById('copied');
+function openShare(){
+  const note=tailored==='yes'?'I have kidney problems or take a diuretic.':tailored==='no'?'I don’t have kidney problems and don’t take a diuretic.':'I’m not sure whether I have kidney problems or take a diuretic.';
+  document.getElementById('summary').textContent=
+`My question: Can I take ibuprofen while I’m on lisinopril?
+About me: ${tailored?note:'(not answered)'}
+
+What I read:
+• Ibuprofen can make lisinopril less effective and can affect the kidneys (FDA label).
+• The ibuprofen label says to ask a doctor first if you have high blood pressure or take a diuretic.
+• A forum post said taking them 2 hours apart prevents the interaction. This is not supported by the label.
+
+Questions for you:
+1. Is occasional ibuprofen safe with my lisinopril dose?
+2. Would acetaminophen be a better choice for me?
+3. What warning signs should I watch for?`;
+  copied.textContent='';modal.hidden=false;document.getElementById('copy').focus();
+}
+function closeShare(){modal.hidden=true}
+document.getElementById('close').addEventListener('click',closeShare);
+modal.addEventListener('click',e=>{if(e.target===modal)closeShare()});
+document.getElementById('copy').addEventListener('click',()=>{
+  const txt=document.getElementById('summary').textContent;
+  navigator.clipboard?.writeText(txt).then(()=>copied.textContent='Copied.',()=>{copied.textContent='Copy blocked here: select the text and copy it.';const r=document.createRange();r.selectNodeContents(document.getElementById('summary'));const s=getSelection();s.removeAllRanges();s.addRange(r)});
+});
+
+const wiz=document.getElementById('wiz');
+function reset(){tailored=null;thread.innerHTML=`<section class="welcome" id="welcome"><h1>Ask about a medication</h1><p>Answers show where every claim comes from, flag what to watch for, and tell you what to do next.</p><div class="chips"><button class="chip" type="button" data-ask="${MAIN_Q}">${MAIN_Q}</button></div></section>`;input.value='';scroller.scrollTop=0}
+wiz.addEventListener('click',e=>{const b=e.target.closest('[data-wiz]');if(!b)return;const k=b.dataset.wiz;
+  if(k==='reset')reset();else if(k==='main')ask(MAIN_Q);else if(k==='instead')ask('What can I take instead?');else ask('What are signs of kidney problems?')});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&!modal.hidden){closeShare();return}
+  if(e.target.closest('input,textarea,select')||e.metaKey||e.ctrlKey||e.altKey)return;
+  const k=e.key.toLowerCase();
+  if(k==='w')wiz.hidden=!wiz.hidden;
+  else if(k==='r')reset();
+  else if(k==='1')ask(MAIN_Q);else if(k==='2')ask('What can I take instead?');else if(k==='3')ask('What are signs of kidney problems?');
+});
+}
+</script>
+</body>
+</html>
